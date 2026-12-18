@@ -318,3 +318,57 @@ describe('HttpClient', () => {
     expect(url).not.toContain('c=');
   });
 });
+
+describe('Retry-After on retryable responses', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    [503, '1', 1000],
+    [503, 'Thu, 01 Jan 1970 00:00:04 GMT', 3000],
+    [429, '60', 60000],
+    [429, '0', 0],
+    [429, '3seconds', 500],
+    [429, '-1', 500],
+    [503, 'Thu, 01 Jan 1970 00:00:00 GMT', 500],
+    [503, '1.5', 500],
+  ] as const)('handles %i with Retry-After %s', async (status, header, delay) => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('{}', { status, headers: { 'Retry-After': header } }))
+      .mockResolvedValueOnce(new Response('{"projects":[]}'));
+    const pending = makeClient({ maxRetries: 1 }).request('GET', '/api/v2/projects', { query: { page: 2 } });
+    if (delay > 0) {
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(spy).toHaveBeenCalledTimes(1);
+    }
+    await vi.advanceTimersByTimeAsync(delay > 0 ? 1 : 0);
+    expect(spy).toHaveBeenCalledTimes(2);
+    await expect(pending).resolves.toEqual({ projects: [] });
+    expect(spy.mock.calls[1][0]).toEqual(spy.mock.calls[0][0]);
+  });
+
+  it.each([[503, '61'], [429, '9'.repeat(400)]] as const)('surfaces %i when the server delay exceeds a minute', async (status, header) => {
+    const spy = mockFetch({ ok: false, status, headers: new Headers({ 'Retry-After': header }) });
+    const pending = makeClient({ maxRetries: 1 }).request('GET', '/api/v2/projects');
+    const failure = expect(pending).rejects.toMatchObject({ status });
+    await vi.runAllTimersAsync();
+    await failure;
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not replay a keyed multipart receipt upload on 503', async () => {
+    const spy = mockFetch({ ok: false, status: 503, headers: new Headers({ 'Retry-After': '1' }) });
+    await expect(makeClient({ maxRetries: 2 }).request('POST', '/api/v2/expenses/id/receipt', {
+      formData: new FormData(), idempotencyKey: 'receipt-upload-1',
+    })).rejects.toMatchObject({ status: 503 });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
