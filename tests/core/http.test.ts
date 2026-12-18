@@ -331,9 +331,23 @@ describe('Retry-After on retryable responses', () => {
     vi.useRealTimers();
   });
 
+  it('uses the current century window for two-digit HTTP years', () => {
+    vi.setSystemTime(Date.UTC(2075, 0, 1));
+    const error = new KeitoRateLimitError('limit', '', new Headers({
+      'Retry-After': 'Tuesday, 01-Jan-75 00:00:20 GMT',
+    }));
+    expect(error.retryAfter).toBe(20);
+  });
+
   it.each([
     [503, '1', 1000],
     [503, 'Thu, 01 Jan 1970 00:00:04 GMT', 3000],
+    [503, 'Thursday, 01-Jan-70 00:00:04 GMT', 3000],
+    [429, 'Thu Jan  1 00:00:04 1970', 3000],
+    [503, 'Friday, 01-Jan-70 00:00:04 GMT', 500],
+    [429, 'Thu Jan 01 00:00:04 1970', 500],
+    [429, 'Thursday, 31-Feb-70 00:00:04 GMT', 500],
+    [503, '1970-01-01T00:00:04Z', 500],
     [429, '60', 60000],
     [429, '0', 0],
     [429, '3seconds', 500],
@@ -355,7 +369,12 @@ describe('Retry-After on retryable responses', () => {
     expect(spy.mock.calls[1][0]).toEqual(spy.mock.calls[0][0]);
   });
 
-  it.each([[503, '61'], [429, '9'.repeat(400)]] as const)('surfaces %i when the server delay exceeds a minute', async (status, header) => {
+  it.each([
+    [503, '61'],
+    [429, '9'.repeat(400)],
+    [503, 'Thursday, 01-Jan-70 00:01:02 GMT'],
+    [429, 'Thu Jan  1 00:01:02 1970'],
+  ] as const)('surfaces %i when the server delay exceeds a minute', async (status, header) => {
     const spy = mockFetch({ ok: false, status, headers: new Headers({ 'Retry-After': header }) });
     const pending = makeClient({ maxRetries: 1 }).request('GET', '/api/v2/projects');
     const failure = expect(pending).rejects.toMatchObject({ status });
