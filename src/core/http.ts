@@ -1,3 +1,4 @@
+import { retryAfterSeconds } from './retry-after.js';
 import { VERSION } from '../version.js';
 import {
   KeitoApiError,
@@ -35,6 +36,7 @@ interface HttpRequestOptions extends RequestOptions {
 const DEFAULT_BASE_URL = 'https://app.keito.ai';
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_TIMEOUT = 30_000;
+const MAX_RETRY_AFTER_SECONDS = 60;
 const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
 
 function environment(name: string): string | undefined {
@@ -218,8 +220,13 @@ export class HttpClient {
   }
 
   private backoff(attempt: number, lastError?: Error): number {
-    if (lastError instanceof KeitoRateLimitError && lastError.retryAfter) {
-      return lastError.retryAfter * 1000;
+    if (lastError instanceof KeitoApiError && (lastError.status === 429 || lastError.status === 503)) {
+      const delay = retryAfterSeconds(lastError.headers);
+      if (delay !== null) {
+        // Surface the original error instead of retrying early or overflowing a timer.
+        if (delay > MAX_RETRY_AFTER_SECONDS) throw lastError;
+        return delay * 1000;
+      }
     }
     const base = Math.min(2 ** (attempt - 1) * 500, 8000);
     const jitter = Math.random() * base * 0.5;

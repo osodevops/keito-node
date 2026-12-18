@@ -1,3 +1,5 @@
+import { retryAfterSeconds } from './retry-after.js';
+
 export class KeitoError extends Error {
   constructor(message: string) {
     super(message);
@@ -88,8 +90,8 @@ export class KeitoRateLimitError extends KeitoApiError {
   ) {
     super(429, error, error_description, headers, body);
     this.name = 'KeitoRateLimitError';
-    const ra = headers.get('retry-after');
-    this.retryAfter = ra ? parseInt(ra, 10) : null;
+    const delay = retryAfterSeconds(headers);
+    this.retryAfter = Number.isFinite(delay) ? delay : null;
   }
 }
 

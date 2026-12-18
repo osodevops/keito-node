@@ -285,7 +285,7 @@ try {
 
 ### Retries
 
-Reads automatically retry transient failures (status 408, 429, 500, 502, 503, 504) and network errors with exponential backoff and jitter. On 429 responses, the SDK respects the `Retry-After` header. Mutations are not replayed automatically unless the method accepts request options and you supply an `idempotencyKey` supported by that endpoint. Multipart uploads are never replayed automatically.
+Reads automatically retry transient failures (status 408, 429, 500, 502, 503, 504) and network errors with exponential backoff and jitter. On 429 and 503 responses, the SDK respects `Retry-After` in seconds or as an HTTP date (IMF-fixdate, RFC 850 or asctime) in UTC. Delays over 60 seconds return the original error without an automatic retry. Invalid or expired values use the usual backoff. Mutations are not replayed automatically unless the method accepts request options and you supply an `idempotencyKey` supported by that endpoint. Multipart uploads are never replayed automatically.
 
 Expense and time-entry JSON mutations accept a final request-options argument:
 
