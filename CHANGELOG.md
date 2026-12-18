@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/osodevops/keito-node/compare/v0.1.2...v0.1.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* respect Retry-After for busy project lookups and rate limits ([#8](https://github.com/osodevops/keito-node/issues/8)) ([d1374bb](https://github.com/osodevops/keito-node/commit/d1374bbb1d0b17218b0a8e5d969b80b8f76b8189))
+
 ## [0.1.2](https://github.com/osodevops/keito-node/compare/v0.1.1...v0.1.2) (2026-11-01)
 
 
